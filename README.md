@@ -78,3 +78,13 @@ Full detailed roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 ├── src/
 │   └── v1.py                  ← Current reference implementation
 └── tests/
+
+```
+
+## Requirements
+pip install torch safetensors tokenizers
+
+# Run benchmark (default)
+python src/v1.py
+
+# Run with debug prints (set BENCHMARK = False inside the file)

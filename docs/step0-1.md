@@ -28,26 +28,36 @@
 
 ## 2. Mathematical Breakdown (Steps 4–6)
 
-For each token row $t \in \{0, \dots, 5\}$, let $x_t = [x_{t,0}, x_{t,1}, \dots, x_{t,D-1}]$ be its $D = 1536$ values in `float32`, and let $\gamma = [\gamma_0, \gamma_1, \dots, \gamma_{D-1}]$ be `model.layers.0.input_layernorm.weight`.
+For each token row \( t \in \{0, \dots, 5\} \), let \( x_t = [x_{t,0}, x_{t,1}, \dots, x_{t,D-1}] \) be its \( D = 1536 \) values in `float32`, and let \( \gamma = [\gamma_0, \gamma_1, \dots, \gamma_{D-1}] \) be `model.layers.0.input_layernorm.weight`.
 
 ### Step 5a: Mean Square (`mean_sq`)
-Measures the average squared energy across all $1,536$ coordinates of token $t$:
 
-$$\text{mean\_sq}_t = \frac{1}{D} \sum_{d=0}^{D-1} x_{t,d}^2 = \frac{x_{t,0}^2 + x_{t,1}^2 + \dots + x_{t,1535}^2}{1536}$$
+Measures the average squared energy across all 1,536 coordinates of token \( t \):
 
-* **Shape:** `[6, 1536]` $\rightarrow$ `[6, 1]` (reduces $1,536$ numbers down to $1$ scalar per token).
+$$
+\text{mean\_sq}_t = \frac{1}{D} \sum_{d=0}^{D-1} x_{t,d}^2 = \frac{x_{t,0}^2 + x_{t,1}^2 + \dots + x_{t,1535}^2}{1536}
+$$
+
+- **Shape:** `[6, 1536]` → `[6, 1]` (reduces 1,536 numbers down to 1 scalar per token).
 
 ### Step 5b: Inverse Root Mean Square (`inv_rms`)
-Computes the reciprocal of the Root Mean Square magnitude, adding $\epsilon = 10^{-6}$ inside the square root to prevent division by zero if a vector is all zeros:
 
-$$\text{inv\_rms}_t = \frac{1}{\sqrt{\text{mean\_sq}_t + \epsilon}}$$
+Computes the reciprocal of the Root Mean Square magnitude, adding \( \epsilon = 10^{-6} \) inside the square root to prevent division by zero:
 
-* **Why reciprocal (`rsqrt`)?** Computing $\frac{1}{\sqrt{\cdot}}$ once per token allows the next step to use fast parallel multiplication instead of $1,536$ costly floating-point divisions.
-* **Shape:** `[6, 1]`.
+$$
+\text{inv\_rms}_t = \frac{1}{\sqrt{\text{mean\_sq}_t + \epsilon}}
+$$
+
+- **Why reciprocal (`rsqrt`)?** Computing \( \frac{1}{\sqrt{\cdot}} \) once per token allows the next step to use fast parallel multiplication instead of 1,536 costly floating-point divisions.
+- **Shape:** `[6, 1]`.
 
 ### Step 6: Normalization & Learned Scaling (`x_normed`)
-First, multiplying $x_{t,d}$ by $\text{inv\_rms}_t$ forces the vector's root-mean-square magnitude to $1.0$ (preventing activations from exploding or vanishing across 28 layers). Second, multiplying by the learned weight vector $\gamma_d$ restores per-dimension feature importance learned during pretraining:
 
-$$\hat{x}_{t,d} = \left( x_{t,d} \cdot \text{inv\_rms}_t \right) \cdot \gamma_d \quad \text{for } d = 0, \dots, 1535$$
+First, multiplying \( x_{t,d} \) by \( \text{inv\_rms}_t \) forces the vector's root-mean-square magnitude to 1.0 (preventing activations from exploding or vanishing across 28 layers).  
+Second, multiplying by the learned weight vector \( \gamma_d \) restores per-dimension feature importance learned during pretraining:
 
-* **Shape:** `[6, 1536]` $\odot$ `[6, 1]` $\odot$ `[1536]` $\rightarrow$ `[6, 1536]` (cast back to `bfloat16`).
+$$
+\hat{x}_{t,d} = \left( x_{t,d} \cdot \text{inv\_rms}_t \right) \cdot \gamma_d \quad \text{for } d = 0, \dots, 1535
+$$
+
+- **Shape:** `[6, 1536]` ⊙ `[6, 1]` ⊙ `[1536]` → `[6, 1536]` (cast back to `bfloat16`).
